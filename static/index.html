@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Desk — Local Context Search</title>
+    <style>
+        :root {
+            --bg: #0a0a0a;
+            --surface: #141414;
+            --surface2: #1e1e1e;
+            --border: #2a2a2a;
+            --text: #e5e5e5;
+            --text-muted: #888;
+            --accent: #3b82f6;
+            --accent-hover: #2563eb;
+            --green: #22c55e;
+            --yellow: #eab308;
+            --red: #ef4444;
+            --orange: #f97316;
+            --purple: #a855f7;
+            --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            --mono: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: var(--font);
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+        }
+
+        /* ── Layout ─────────────────────────────────── */
+        .app {
+            max-width: 960px;
+            margin: 0 auto;
+            padding: 48px 24px;
+        }
+
+        .header {
+            margin-bottom: 40px;
+        }
+
+        .header h1 {
+            font-size: 28px;
+            font-weight: 600;
+            letter-spacing: -0.5px;
+            margin-bottom: 6px;
+        }
+
+        .header p {
+            color: var(--text-muted);
+            font-size: 14px;
+        }
+
+        /* ── Tabs ───────────────────────────────────── */
+        .tabs {
+            display: flex;
+            gap: 2px;
+            margin-bottom: 32px;
+            background: var(--surface);
+            border-radius: 10px;
+            padding: 3px;
+            border: 1px solid var(--border);
+        }
+
+        .tab {
+            flex: 1;
+            padding: 10px 16px;
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            border-radius: 8px;
+            transition: all 0.15s;
+            font-family: var(--font);
+        }
+
+        .tab:hover { color: var(--text); }
+        .tab.active {
+            background: var(--surface2);
+            color: var(--text);
+        }
+
+        .panel { display: none; }
+        .panel.active { display: block; }
+
+        /* ── Search ─────────────────────────────────── */
+        .search-box {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .search-input {
+            flex: 1;
+            padding: 12px 16px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            color: var(--text);
+            font-size: 15px;
+            font-family: var(--font);
+            outline: none;
+            transition: border-color 0.15s;
+        }
+
+        .search-input:focus {
+            border-color: var(--accent);
+        }
+
+        .search-input::placeholder { color: #555; }
+
+        .search-btn {
+            padding: 12px 24px;
+            background: var(--accent);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background 0.15s;
+            font-family: var(--font);
+        }
+
+        .search-btn:hover { background: var(--accent-hover); }
+        .search-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        /* ── Scope Selector ─────────────────────────── */
+        .controls-row {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .scope-label {
+            font-size: 12px;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            font-weight: 500;
+        }
+
+        .scope-pills {
+            display: flex;
+            gap: 6px;
+        }
+
+        .scope-pill {
+            padding: 5px 14px;
+            border-radius: 20px;
+            border: 1px solid var(--border);
+            background: none;
+            color: var(--text-muted);
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.15s;
+            font-family: var(--font);
+        }
+
+        .scope-pill:hover { border-color: var(--text-muted); }
+        .scope-pill.active {
+            border-color: var(--accent);
+            color: var(--accent);
+            background: rgba(59, 130, 246, 0.1);
+        }
+
+        /* ── Metrics Bar ────────────────────────────── */
+        .metrics-bar {
+            display: none;
+            gap: 20px;
+            padding: 14px 18px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            margin-bottom: 20px;
+            font-family: var(--mono);
+            font-size: 12px;
+        }
+
+        .metrics-bar.visible { display: flex; flex-wrap: wrap; }
+
+        .metric-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .metric-label { color: var(--text-muted); }
+        .metric-value { color: var(--green); font-weight: 600; }
+        .metric-value.slow { color: var(--yellow); }
+        .metric-value.very-slow { color: var(--red); }
+
+        /* ── Results ────────────────────────────────── */
+        .results-count {
+            font-size: 13px;
+            color: var(--text-muted);
+            margin-bottom: 16px;
+        }
+
+        .result-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 18px;
+            margin-bottom: 10px;
+            transition: border-color 0.15s;
+        }
+
+        .result-card:hover { border-color: #444; }
+
+        .result-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .result-file {
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--accent);
+            word-break: break-all;
+        }
+
+        .result-badges {
+            display: flex;
+            gap: 6px;
+            flex-shrink: 0;
+            margin-left: 12px;
+        }
+
+        .badge {
+            padding: 2px 10px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 500;
+        }
+
+        .badge-score {
+            background: rgba(34, 197, 94, 0.15);
+            color: var(--green);
+        }
+
+        .badge-scope {
+            background: rgba(168, 85, 247, 0.15);
+            color: var(--purple);
+        }
+
+        .result-path {
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-bottom: 10px;
+            font-family: var(--mono);
+            word-break: break-all;
+        }
+
+        .result-text {
+            font-size: 13px;
+            line-height: 1.6;
+            color: #ccc;
+            background: var(--bg);
+            padding: 12px;
+            border-radius: 8px;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            max-height: 200px;
+            overflow-y: auto;
+            font-family: var(--mono);
+            font-size: 12px;
+        }
+
+        /* ── Index Panel ────────────────────────────── */
+        .index-controls {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+
+        .dir-input {
+            flex: 1;
+            padding: 10px 14px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            color: var(--text);
+            font-family: var(--mono);
+            font-size: 13px;
+            outline: none;
+        }
+
+        .dir-input:focus { border-color: var(--accent); }
+
+        .btn {
+            padding: 10px 20px;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            background: var(--surface);
+            color: var(--text);
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.15s;
+            font-family: var(--font);
+        }
+
+        .btn:hover { border-color: var(--accent); color: var(--accent); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .btn-danger:hover { border-color: var(--red); color: var(--red); }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+
+        .stat-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 18px;
+        }
+
+        .stat-value {
+            font-size: 28px;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        /* ── Metrics Panel ──────────────────────────── */
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+
+        .ttft-breakdown {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 20px;
+        }
+
+        .ttft-breakdown h3 {
+            font-size: 14px;
+            font-weight: 500;
+            margin-bottom: 16px;
+        }
+
+        .ttft-bar-container {
+            margin-bottom: 12px;
+        }
+
+        .ttft-bar-label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            margin-bottom: 4px;
+        }
+
+        .ttft-bar-label span:first-child { color: var(--text-muted); }
+        .ttft-bar-label span:last-child { font-family: var(--mono); color: var(--text); }
+
+        .ttft-bar-track {
+            height: 6px;
+            background: var(--bg);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .ttft-bar-fill {
+            height: 100%;
+            border-radius: 3px;
+            transition: width 0.3s;
+        }
+
+        .fill-embed { background: var(--accent); }
+        .fill-search { background: var(--green); }
+        .fill-filter { background: var(--purple); }
+
+        /* ── Permissions Panel ──────────────────────── */
+        .rules-list {
+            margin-bottom: 24px;
+        }
+
+        .rule-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 16px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            margin-bottom: 6px;
+            font-family: var(--mono);
+            font-size: 13px;
+        }
+
+        .add-rule-form {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .add-rule-form input, .add-rule-form select {
+            padding: 8px 12px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            color: var(--text);
+            font-family: var(--mono);
+            font-size: 13px;
+            outline: none;
+        }
+
+        .add-rule-form select { font-family: var(--font); }
+
+        /* ── Status message ─────────────────────────── */
+        .status-msg {
+            padding: 12px 18px;
+            border-radius: 10px;
+            margin-bottom: 16px;
+            font-size: 13px;
+            display: none;
+        }
+
+        .status-msg.visible { display: block; }
+        .status-msg.info { background: rgba(59, 130, 246, 0.1); border: 1px solid rgba(59, 130, 246, 0.3); color: var(--accent); }
+        .status-msg.success { background: rgba(34, 197, 94, 0.1); border: 1px solid rgba(34, 197, 94, 0.3); color: var(--green); }
+        .status-msg.error { background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.3); color: var(--red); }
+
+        /* ── Empty state ────────────────────────────── */
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: var(--text-muted);
+        }
+
+        .empty-state svg {
+            width: 48px;
+            height: 48px;
+            margin-bottom: 16px;
+            opacity: 0.4;
+        }
+
+        .empty-state p { font-size: 14px; }
+
+        /* ── Loading ────────────────────────────────── */
+        .spinner {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid var(--border);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin 0.6s linear infinite;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="app">
+        <!-- Header -->
+        <div class="header">
+            <h1>Desk</h1>
+            <p>Local context search with permission-aware retrieval &amp; TTFT metrics</p>
+        </div>
+
+        <!-- Tabs -->
+        <div class="tabs">
+            <button class="tab active" data-tab="search">Search</button>
+            <button class="tab" data-tab="index">Index</button>
+            <button class="tab" data-tab="metrics">Metrics</button>
+            <button class="tab" data-tab="permissions">Permissions</button>
+        </div>
+
+        <!-- Status -->
+        <div id="statusMsg" class="status-msg"></div>
+
+        <!-- ═══ Search Panel ═══ -->
+        <div id="search" class="panel active">
+            <div class="search-box">
+                <input
+                    id="searchInput"
+                    class="search-input"
+                    type="text"
+                    placeholder="Search your files..."
+                    autofocus
+                />
+                <button id="searchBtn" class="search-btn" onclick="doSearch()">Search</button>
+            </div>
+
+            <div class="controls-row">
+                <span class="scope-label">Access scope</span>
+                <div class="scope-pills">
+                    <button class="scope-pill" data-scope="public">Public</button>
+                    <button class="scope-pill" data-scope="team">Team</button>
+                    <button class="scope-pill" data-scope="personal">Personal</button>
+                    <button class="scope-pill active" data-scope="confidential">Confidential</button>
+                </div>
+            </div>
+
+            <div id="searchMetrics" class="metrics-bar"></div>
+
+            <div id="searchResults">
+                <div class="empty-state">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+                    </svg>
+                    <p>Index some files and start searching</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- ═══ Index Panel ═══ -->
+        <div id="index" class="panel">
+            <div class="index-controls">
+                <input id="dirInput" class="dir-input" type="text" placeholder="~/Documents" />
+                <button class="btn" onclick="runIndex()">Index Now</button>
+                <button class="btn btn-danger" onclick="clearIndex()">Clear Index</button>
+            </div>
+
+            <div id="indexStats" class="stats-grid"></div>
+
+            <div id="indexLog"></div>
+        </div>
+
+        <!-- ═══ Metrics Panel ═══ -->
+        <div id="metrics" class="panel">
+            <div id="metricsGrid" class="metrics-grid"></div>
+            <div id="ttftBreakdown" class="ttft-breakdown">
+                <h3>TTFT Breakdown (Average)</h3>
+                <div id="ttftBars"></div>
+            </div>
+        </div>
+
+        <!-- ═══ Permissions Panel ═══ -->
+        <div id="permissions" class="panel">
+            <h3 style="font-size: 15px; margin-bottom: 16px;">Directory Scope Rules</h3>
+            <div id="rulesList" class="rules-list"></div>
+
+            <h3 style="font-size: 15px; margin-bottom: 12px;">Add Rule</h3>
+            <div class="add-rule-form">
+                <input id="ruleDir" type="text" placeholder="~/work/confidential" style="flex:1" />
+                <select id="ruleScope">
+                    <option value="public">Public</option>
+                    <option value="team">Team</option>
+                    <option value="personal" selected>Personal</option>
+                    <option value="confidential">Confidential</option>
+                </select>
+                <button class="btn" onclick="addRule()">Add</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ── State ──────────────────────────────────────────────────────
+        let currentScope = 'confidential';
+
+        // ── Tabs ───────────────────────────────────────────────────────
+        document.querySelectorAll('.tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+                document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+                tab.classList.add('active');
+                document.getElementById(tab.dataset.tab).classList.add('active');
+
+                if (tab.dataset.tab === 'index') loadIndexStats();
+                if (tab.dataset.tab === 'metrics') loadMetrics();
+                if (tab.dataset.tab === 'permissions') loadPermissions();
+            });
+        });
+
+        // ── Scope Pills ────────────────────────────────────────────────
+        document.querySelectorAll('.scope-pill').forEach(pill => {
+            pill.addEventListener('click', () => {
+                document.querySelectorAll('.scope-pill').forEach(p => p.classList.remove('active'));
+                pill.classList.add('active');
+                currentScope = pill.dataset.scope;
+            });
+        });
+
+        // ── Search ─────────────────────────────────────────────────────
+        document.getElementById('searchInput').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') doSearch();
+        });
+
+        async function doSearch() {
+            const query = document.getElementById('searchInput').value.trim();
+            if (!query) return;
+
+            const btn = document.getElementById('searchBtn');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner"></span>';
+
+            try {
+                const res = await fetch('/api/search', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ query, scope: currentScope, top_k: 10 }),
+                });
+
+                if (!res.ok) throw new Error(await res.text());
+                const data = await res.json();
+                renderSearchResults(data);
+            } catch (err) {
+                showStatus('Search failed: ' + err.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Search';
+            }
+        }
+
+        function renderSearchResults(data) {
+            // Metrics bar
+            const m = data.metrics;
+            const metricsBar = document.getElementById('searchMetrics');
+            metricsBar.classList.add('visible');
+            metricsBar.innerHTML = `
+                <div class="metric-item">
+                    <span class="metric-label">Total TTFT</span>
+                    <span class="metric-value ${m.t_total_ms > 2000 ? 'very-slow' : m.t_total_ms > 500 ? 'slow' : ''}">${m.t_total_ms.toFixed(0)}ms</span>
+                </div>
+                <div class="metric-item">
+                    <span class="metric-label">Embed</span>
+                    <span class="metric-value">${m.t_embed_ms.toFixed(0)}ms</span>
+                </div>
+                <div class="metric-item">
+                    <span class="metric-label">Search</span>
+                    <span class="metric-value">${m.t_search_ms.toFixed(1)}ms</span>
+                </div>
+                <div class="metric-item">
+                    <span class="metric-label">Filter</span>
+                    <span class="metric-value">${m.t_filter_ms.toFixed(1)}ms</span>
+                </div>
+                <div class="metric-item">
+                    <span class="metric-label">Results</span>
+                    <span class="metric-value">${m.results_after_filter}/${m.results_before_filter}</span>
+                </div>
+            `;
+
+            // Results
+            const container = document.getElementById('searchResults');
+            if (!data.results.length) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <p>No results found for "${escapeHtml(data.query)}" at scope "${currentScope}"</p>
+                    </div>`;
+                return;
+            }
+
+            container.innerHTML = `
+                <div class="results-count">${data.results.length} result${data.results.length !== 1 ? 's' : ''}</div>
+                ${data.results.map(r => `
+                    <div class="result-card">
+                        <div class="result-header">
+                            <span class="result-file">${escapeHtml(r.file_name)}</span>
+                            <div class="result-badges">
+                                <span class="badge badge-score">${(r.similarity_score * 100).toFixed(1)}%</span>
+                                <span class="badge badge-scope">${r.scope}</span>
+                            </div>
+                        </div>
+                        <div class="result-path">${escapeHtml(r.file_path)}</div>
+                        <div class="result-text">${escapeHtml(r.chunk_text)}</div>
+                    </div>
+                `).join('')}
+            `;
+        }
+
+        // ── Indexer ────────────────────────────────────────────────────
+        async function runIndex() {
+            const dir = document.getElementById('dirInput').value.trim();
+            const dirs = dir ? [dir] : null;
+
+            showStatus('Indexing...', 'info');
+
+            try {
+                const res = await fetch('/api/index', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ directories: dirs }),
+                });
+
+                if (!res.ok) throw new Error(await res.text());
+                const data = await res.json();
+
+                showStatus(
+                    `Indexed ${data.files_indexed} files (${data.chunks_created} chunks) in ${data.total_time_s}s. ` +
+                    `Skipped ${data.files_skipped}, failed ${data.files_failed}.`,
+                    'success'
+                );
+                loadIndexStats();
+            } catch (err) {
+                showStatus('Indexing failed: ' + err.message, 'error');
+            }
+        }
+
+        async function clearIndex() {
+            if (!confirm('Clear the entire index?')) return;
+            try {
+                await fetch('/api/index', { method: 'DELETE' });
+                showStatus('Index cleared.', 'success');
+                loadIndexStats();
+            } catch (err) {
+                showStatus('Failed to clear: ' + err.message, 'error');
+            }
+        }
+
+        async function loadIndexStats() {
+            try {
+                const res = await fetch('/api/index/stats');
+                const data = await res.json();
+
+                document.getElementById('indexStats').innerHTML = `
+                    <div class="stat-card">
+                        <div class="stat-value">${data.total_files}</div>
+                        <div class="stat-label">Files Indexed</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value">${data.total_chunks}</div>
+                        <div class="stat-label">Total Chunks</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value">${Object.keys(data.scopes).length}</div>
+                        <div class="stat-label">Scope Levels</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value">${Object.keys(data.extensions).length}</div>
+                        <div class="stat-label">File Types</div>
+                    </div>
+                `;
+            } catch (err) {
+                console.error('Failed to load stats:', err);
+            }
+        }
+
+        // ── Metrics ────────────────────────────────────────────────────
+        async function loadMetrics() {
+            try {
+                const res = await fetch('/api/metrics');
+                const data = await res.json();
+
+                document.getElementById('metricsGrid').innerHTML = `
+                    <div class="stat-card">
+                        <div class="stat-value">${data.total_queries}</div>
+                        <div class="stat-label">Total Queries</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value">${data.avg_ttft_ms.toFixed(0)}<span style="font-size:14px;color:var(--text-muted)">ms</span></div>
+                        <div class="stat-label">Avg TTFT</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value">${data.p50_ttft_ms.toFixed(0)}<span style="font-size:14px;color:var(--text-muted)">ms</span></div>
+                        <div class="stat-label">P50 TTFT</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value">${data.p95_ttft_ms.toFixed(0)}<span style="font-size:14px;color:var(--text-muted)">ms</span></div>
+                        <div class="stat-label">P95 TTFT</div>
+                    </div>
+                `;
+
+                const maxMs = Math.max(data.avg_embed_ms, data.avg_search_ms, data.avg_filter_ms, 1);
+                document.getElementById('ttftBars').innerHTML = `
+                    ${ttftBar('Embed (Query)', data.avg_embed_ms, maxMs, 'fill-embed')}
+                    ${ttftBar('Vector Search', data.avg_search_ms, maxMs, 'fill-search')}
+                    ${ttftBar('Permission Filter', data.avg_filter_ms, maxMs, 'fill-filter')}
+                `;
+            } catch (err) {
+                console.error('Failed to load metrics:', err);
+            }
+        }
+
+        function ttftBar(label, value, max, fillClass) {
+            const pct = max > 0 ? (value / max) * 100 : 0;
+            return `
+                <div class="ttft-bar-container">
+                    <div class="ttft-bar-label">
+                        <span>${label}</span>
+                        <span>${value.toFixed(1)}ms</span>
+                    </div>
+                    <div class="ttft-bar-track">
+                        <div class="ttft-bar-fill ${fillClass}" style="width:${Math.max(pct, 2)}%"></div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // ── Permissions ────────────────────────────────────────────────
+        async function loadPermissions() {
+            try {
+                const res = await fetch('/api/permissions/rules');
+                const data = await res.json();
+
+                const list = document.getElementById('rulesList');
+                const rules = Object.entries(data.rules);
+
+                if (!rules.length) {
+                    list.innerHTML = '<p style="color:var(--text-muted);font-size:13px;">No custom rules. Using filesystem permissions + default scope: ' + data.default_scope + '</p>';
+                } else {
+                    list.innerHTML = rules.map(([dir, scope]) => `
+                        <div class="rule-row">
+                            <span>${escapeHtml(dir)}</span>
+                            <span class="badge badge-scope">${scope}</span>
+                        </div>
+                    `).join('');
+                }
+            } catch (err) {
+                console.error('Failed to load permissions:', err);
+            }
+        }
+
+        async function addRule() {
+            const dir = document.getElementById('ruleDir').value.trim();
+            const scope = document.getElementById('ruleScope').value;
+            if (!dir) return;
+
+            try {
+                const res = await fetch('/api/permissions/rules', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ directory: dir, scope }),
+                });
+                if (!res.ok) throw new Error(await res.text());
+                showStatus(`Rule added: ${dir} → ${scope}`, 'success');
+                document.getElementById('ruleDir').value = '';
+                loadPermissions();
+            } catch (err) {
+                showStatus('Failed to add rule: ' + err.message, 'error');
+            }
+        }
+
+        // ── Helpers ────────────────────────────────────────────────────
+        function showStatus(msg, type) {
+            const el = document.getElementById('statusMsg');
+            el.textContent = msg;
+            el.className = `status-msg visible ${type}`;
+            if (type !== 'info') setTimeout(() => el.classList.remove('visible'), 5000);
+        }
+
+        function escapeHtml(str) {
+            const d = document.createElement('div');
+            d.textContent = str;
+            return d.innerHTML;
+        }
+    </script>
+</body>
+</html>
